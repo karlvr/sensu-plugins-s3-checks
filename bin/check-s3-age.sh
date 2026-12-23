@@ -3,8 +3,10 @@
 # Check S3 file age using aws-cli
 
 usage() {
-	echo "usage: $0 [-w <warning age>] [-W <warning size>] [-c <critical age>] [-C <critical size>] " >&2
+	echo "usage: $0 [-w <warning age>] [-W <warning size>] [-c <critical age>] [-C <critical size>] [-n]" >&2
 	echo "          <url>" >&2
+	echo >&2
+	echo "-n checks only the newest file at each URL, such as the latest of a folder of dated backups" >&2
 	echo >&2
 	echo "Environment variables:" >&2
 	echo "AWS_ACCESS_KEY_ID" >&2
@@ -34,8 +36,9 @@ WARNING_AGE=0
 CRITICAL_AGE=0
 WARNING_SIZE=0
 CRITICAL_SIZE=0
+NEWEST_ONLY=0
 
-while getopts ":w:W:c:C:" opt; do
+while getopts ":w:W:c:C:n" opt; do
   case $opt in
 	w)
 	  WARNING_AGE="$OPTARG"
@@ -48,6 +51,9 @@ while getopts ":w:W:c:C:" opt; do
       ;;
     C)
       CRITICAL_SIZE="$OPTARG"
+      ;;
+    n)
+      NEWEST_ONLY=1
       ;;
     \?)
       echo "Invalid option: -$OPTARG" >&2
@@ -85,6 +91,11 @@ for URL in $* ; do
 		echo "$MODULE_NAME CRITICAL: aws cli error $STATUS listing $URL, probably no files found"
 		TOTAL_CRITICALS=$(($TOTAL_CRITICALS + 1))
 		continue
+	fi
+
+	if [ $NEWEST_ONLY == 1 ]; then
+		# The listing starts with the date and time, so the newest file sorts last. Folders (PRE) have no date.
+		check_output=$(echo "$check_output" | grep -v '^ *PRE ' | sort | tail -n 1)
 	fi
 
 	echo "$check_output" | (
